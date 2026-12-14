@@ -1,7 +1,10 @@
 from fastapi import FastAPI
 from db import get_connection
+from routers import auth
 
 app = FastAPI(title="Companion Management System")
+
+app.include_router(auth.router)
 
 @app.get("/")
 def home():
