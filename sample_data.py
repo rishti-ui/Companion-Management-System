@@ -63,15 +63,15 @@ cur.executemany(
 
 cur.executemany(
     """insert into verification
-         (user_id, verified_by, nid_number, doc_type, doc_file, status, reviewed_at)
-       VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+         (user_id, verified_by, nid_number,status,reviewed_at)
+       VALUES (%s, %s, %s, %s, %s)""",
     [
-        (1, 1,    "1990123456781", "NID", "uploads/nid_rahim.jpg",  "approved", "2026-11-01 10:00:00"),
-        (2, 1,    "1990123456782", "NID", "uploads/nid_nusrat.jpg", "approved", "2026-11-01 10:30:00"),
-        (3, 2,    "1990123456783", "NID", "uploads/nid_tanvir.jpg", "approved", "2026-11-02 09:15:00"),
-        (4, 2,    "1990123456784", "NID", "uploads/nid_ayesha.jpg", "approved", "2026-11-02 09:45:00"),
-        (5, None, "1990123456785", "NID", "uploads/nid_imran.jpg",  "pending",  None),
-        (6, 1,    "1990123456786", "NID", "uploads/nid_sadia.jpg",  "rejected", "2026-11-03 11:00:00"),
+        (1, 1,    "1990123456781","approved", "2026-11-01 10:00:00"),
+        (2, 1,    "1990123456782","approved", "2026-11-01 10:30:00"),
+        (3, 2,    "1990123456783","approved", "2026-11-02 09:15:00"),
+        (4, 2,    "1990123456784","approved", "2026-11-02 09:45:00"),
+        (5, None, "1990123456785","pending",None),
+        (6, 1,    "1990123456786","rejected", "2026-11-03 11:00:00"),
     ],
 )
 
