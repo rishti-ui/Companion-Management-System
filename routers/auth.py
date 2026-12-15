@@ -4,7 +4,7 @@ from pydantic import BaseModel,Field
 from fastapi import APIRouter , HTTPException
 from db import get_connection
 
-router = APIRouter()
+router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 class UserReg(BaseModel):
     name: str =Field(min_length=1 , max_length=100)
@@ -44,7 +44,7 @@ def user_reg(data : UserReg):
             data.gender, data.date_of_birth, data.location, data.bio,)
             )
         user_id = cur.fetchone()[0]
-        cur.commit()
+        conn.commit()
     except psycopg2.errors.UniqueViolation:
         conn.rollback()
         raise HTTPException(400, "Email or Phone already registered!")

@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rumkis Dating App</title>
+<style>
+:root{color-scheme:light dark;--a:#2563eb}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{font:15px system-ui,sans-serif;max-width:920px;margin:0 auto;padding:16px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+h1{font-size:1.4rem;margin:0}
+button,select,input{font:inherit;padding:6px 10px;border-radius:6px;border:1px solid #8886}
+button{background:var(--a);color:#fff;border-color:var(--a);cursor:pointer}
+button.alt{background:transparent;color:inherit;border-color:#8886}
+button.on{outline:2px solid var(--a)}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.card{border:1px solid #8884;border-radius:10px;padding:12px;margin-bottom:12px}
+.card h3{margin:0 0 8px;font-size:1rem}
+form{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+label{display:flex;flex-direction:column;font-size:.8rem;gap:2px}
+.res{margin-top:10px;overflow-x:auto;font-size:.85rem}
+.res:empty{margin:0}
+.err{color:#d33}.ok{color:#198754}
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid #8884;padding:4px 8px;text-align:left}
+.hint{font-size:.85rem;opacity:.8}
+</style>
+</head>
+<body>
+<header>
+  <h1>Rumkis Dating App 💓💓</h1>
+  <div id="bar" hidden><span id="who"></span> <button class="alt" id="out">Log out</button></div>
+</header>
+
+<section id="auth">
+  <p class="hint">Demo logins (password <b>password123</b>): user rahim@mail.com, admin karim.admin@along.com</p>
+  <div id="authbox"></div>
+</section>
+
+<section id="app" hidden>
+  <nav id="nav"></nav>
+  <div id="main"></div>
+</section>
+
+<script>
+const $ = s => document.querySelector(s);
+const U = 'uid';                                   // field filled from the logged-in user
+const N = new Set(['uid', 'number', 'activity', 'venue']);   // sent as numbers
+let me = null, cache = {};
+
+// ---------- talk to the backend ----------
+async function api(m, p, b) {
+  const r = await fetch(p, {method: m, headers: b ? {'Content-Type': 'application/json'} : {}, body: b ? JSON.stringify(b) : undefined});
+  let d = {};
+  try { d = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : JSON.stringify(d.detail || d));
+  return d;
+}
+async function opts(k) {                           // dropdown options for activities / venues
+  if (!cache[k]) {
+    const d = await api('GET', k == 'activity' ? '/activities' : '/venues');
+    cache[k] = d.map(x => [x[k + '_id'], x.name]);
+  }
+  return cache[k];
+}
+
+// ---------- show results ----------
+const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+function show(el, d) {
+  if (Array.isArray(d)) {
+    if (!d.length) { el.textContent = 'No records.'; return; }
+    const k = Object.keys(d[0]);
+    el.innerHTML = '<table><tr>' + k.map(x => `<th>${esc(x)}</th>`).join('') + '</tr>' +
+      d.map(r => '<tr>' + k.map(x => `<td>${esc(r[x])}</td>`).join('') + '</tr>').join('') + '</table>';
+  } else {
+    el.innerHTML = Object.entries(d).map(([k, v]) =>
+      k == 'message' ? `<b class="ok">${esc(v)}</b>` : `${esc(k)}: ${esc(v)}`).join('<br>');
+  }
+}
+
+// ---------- build one form card from an action ----------
+// field = [name, type, label, default]; a label ending in ? means optional
+function card(a, box) {
+  const c = document.createElement('div');
+  c.className = 'card';
+  c.innerHTML = `<h3>${esc(a.t)}</h3><form></form><div class="res"></div>`;
+  const f = c.querySelector('form'), r = c.querySelector('.res');
+  for (const [n, t, l, d] of a.f) {
+    if (t == U) continue;
+    const req = !(l || '').endsWith('?'), lb = document.createElement('label');
+    let i;
+    if (t == 'activity' || t == 'venue') {
+      i = document.createElement('select');
+      if (!req) i.add(new Option('— none —', ''));
+      opts(t).then(o => o.forEach(([v, x]) => i.add(new Option(x + ' (#' + v + ')', v))));
+    } else if (t == 'bool' || t.startsWith('sel:')) {
+      i = document.createElement('select');
+      (t == 'bool' ? ['false', 'true'] : t.slice(4).split(',')).forEach(x => i.add(new Option(x, x)));
+    } else {
+      i = document.createElement('input');
+      i.type = t;
+      i.required = req;
+      if (t == 'number') i.step = 'any';
+    }
+    i.name = n;
+    if (d !== undefined) i.value = d;
+    lb.append(l.replace(/\?$/, ''), i);
+    f.append(lb);
+  }
+  const b = document.createElement('button');
+  b.textContent = a.m == 'GET' ? 'Show' : 'Submit';
+  f.append(b);
+
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const v = {}, T = {};
+    for (const [n, t] of a.f) { T[n] = t; v[n] = t == U ? me.id : f.elements[n].value; }
+    // {name} parts of the path come from the form fields
+    const p0 = a.p.replace(/\{(\w+)\}/g, (_, k) => { const x = v[k]; delete v[k]; return encodeURIComponent(x); });
+    for (const k in v) {
+      if (v[k] === '') delete v[k];
+      else if (N.has(T[k])) v[k] = Number(v[k]);
+      else if (T[k] == 'bool') v[k] = v[k] == 'true';
+    }
+    const q = a.m == 'GET' || a.m == 'DELETE';
+    const p = q && Object.keys(v).length ? p0 + '?' + new URLSearchParams(v) : p0;
+    try {
+      const d = await api(a.m, p, q ? null : v);
+      cache = {};
+      show(r, d);
+      if (a.on) a.on(d);
+    } catch (x) {
+      r.innerHTML = '<span class="err">' + esc(x.message) + '</span>';
+    }
+  };
+  box.append(c);
+}
+
+// ---------- what each screen contains ----------
+const LOGIN = [['email', 'email', 'Email'], ['password', 'password', 'Password']];
+const AUTH = [
+  {t: 'User login', m: 'POST', p: '/auth/login', f: LOGIN,
+   on: d => enter({id: d.user_id, name: d.name, role: 'user', ver: d.verification_status})},
+  {t: 'Admin login', m: 'POST', p: '/auth/admin/login', f: LOGIN,
+   on: d => enter({id: d.admin_id, name: d.name, role: 'admin'})},
+  {t: 'Register a new user', m: 'POST', p: '/auth/register', f: [
+    ['name', 'text', 'Name'], ['email', 'email', 'Email'], ['phone', 'text', 'Phone'],
+    ['password', 'password', 'Password (6+ characters)'], ['gender', 'text', 'Gender?'],
+    ['date_of_birth', 'date', 'Date of birth'], ['location', 'text', 'Location?'], ['bio', 'text', 'Bio?']]},
+];
+
+const TABS = {
+  user: {
+    Verification: [
+      {t: 'Submit NID number', m: 'POST', p: '/verification/submit', f: [['user_id', U], ['nid_number', 'text', 'NID number']]},
+      {t: 'My verification status', m: 'GET', p: '/verification/user/{user_id}', f: [['user_id', U]]}],
+    Activities: [
+      {t: 'All activities', m: 'GET', p: '/activities', f: []},
+      {t: 'Choose an activity', m: 'POST', p: '/activities/preferences', f: [['user_id', U], ['activity_id', 'activity', 'Activity']]},
+      {t: 'My chosen activities', m: 'GET', p: '/activities/preferences/{user_id}', f: [['user_id', U]]},
+      {t: 'Remove an activity', m: 'DELETE', p: '/activities/preferences/{user_id}/{activity_id}', f: [['user_id', U], ['activity_id', 'activity', 'Activity']]}],
+    Availability: [
+      {t: 'Add a free slot', m: 'POST', p: '/availability', f: [['user_id', U], ['avail_date', 'date', 'Date'], ['start_time', 'time', 'From'], ['end_time', 'time', 'To']]},
+      {t: 'My free slots', m: 'GET', p: '/availability/user/{user_id}', f: [['user_id', U]]},
+      {t: 'Delete a slot', m: 'DELETE', p: '/availability/{availability_id}', f: [['user_id', U], ['availability_id', 'number', 'Slot id']]}],
+    Matching: [
+      {t: 'Find partners (same activity, overlapping time)', m: 'GET', p: '/matches/suggestions/{user_id}', f: [['user_id', U], ['activity_id', 'activity', 'Activity?']]},
+      {t: 'Send a match request', m: 'POST', p: '/matches/request', f: [['requester_id', U], ['receiver_id', 'number', 'Other user id'], ['activity_id', 'activity', 'Activity'], ['match_date', 'date', 'Date'], ['match_time', 'time', 'Time']]},
+      {t: 'My matches', m: 'GET', p: '/matches/user/{user_id}', f: [['user_id', U]]},
+      {t: 'Accept or reject a request', m: 'PUT', p: '/matches/{match_id}/respond', f: [['user_id', U], ['match_id', 'number', 'Match id'], ['action', 'sel:accept,reject', 'Action']]},
+      {t: 'Cancel a match', m: 'PUT', p: '/matches/{match_id}/cancel', f: [['user_id', U], ['match_id', 'number', 'Match id']]},
+      {t: 'Mark a match as completed', m: 'PUT', p: '/matches/{match_id}/complete', f: [['user_id', U], ['match_id', 'number', 'Match id']]}],
+    Bookings: [
+      {t: 'Venues', m: 'GET', p: '/venues', f: [['partner_only', 'bool', 'Partner only']]},
+      {t: 'Request a booking (partner venue = discount)', m: 'POST', p: '/bookings/request', f: [['user_id', U], ['match_id', 'number', 'Match id'], ['venue_id', 'venue', 'Venue?'], ['custom_place', 'text', 'Or any other place?'], ['booking_date', 'date', 'Date'], ['booking_time', 'time', 'Time']]},
+      {t: 'My bookings', m: 'GET', p: '/bookings/user/{user_id}', f: [['user_id', U]]},
+      {t: 'Cancel a booking', m: 'PUT', p: '/bookings/{booking_id}/cancel', f: [['user_id', U], ['booking_id', 'number', 'Booking id']]}],
+  },
+  admin: {
+    Users: [
+      {t: 'All users', m: 'GET', p: '/users', f: [['admin_id', U]]}],
+    Verification: [
+      {t: 'Pending NID numbers', m: 'GET', p: '/verification/pending', f: []},
+      {t: 'Approve or reject', m: 'PUT', p: '/verification/{doc_id}/review', f: [['admin_id', U], ['doc_id', 'number', 'Doc id'], ['status', 'sel:approved,rejected', 'Decision']]}],
+    Bookings: [
+      {t: 'Bookings waiting for confirmation', m: 'GET', p: '/bookings/pending', f: []},
+      {t: 'Change booking status', m: 'PUT', p: '/bookings/{booking_id}/status', f: [['admin_id', U], ['booking_id', 'number', 'Booking id'], ['status', 'sel:confirmed,cancelled,completed', 'Status']]}],
+    Manage: [
+      {t: 'Add an activity', m: 'POST', p: '/activities', f: [['admin_id', U], ['name', 'text', 'Name'], ['description', 'text', 'Description?']]},
+      {t: 'Add a venue', m: 'POST', p: '/venues', f: [['admin_id', U], ['name', 'text', 'Name'], ['venue_type', 'text', 'Type (cinema, restaurant, park)'], ['address', 'text', 'Address'], ['city', 'text', 'City'], ['is_partner', 'bool', 'Is partner'], ['discount_pct', 'number', 'Discount %', '0']]},
+      {t: 'All venues', m: 'GET', p: '/venues', f: [['partner_only', 'bool', 'Partner only']]}],
+  },
+};
+
+// ---------- screens ----------
+function renderAuth() {
+  const box = $('#authbox');
+  box.innerHTML = '';
+  AUTH.forEach(a => card(a, box));
+}
+function showTab(k) {
+  [...$('#nav').children].forEach(b => b.classList.toggle('on', b.textContent == k));
+  const m = $('#main');
+  m.innerHTML = '';
+  TABS[me.role][k].forEach(a => card(a, m));
+}
+function enter(u) {
+  me = u;
+  $('#auth').hidden = true;
+  $('#app').hidden = false;
+  $('#bar').hidden = false;
+  $('#who').textContent = u.name + ' (' + u.role + (u.ver ? ', verification: ' + u.ver : '') + ')';
+  const nav = $('#nav');
+  nav.innerHTML = '';
+  Object.keys(TABS[u.role]).forEach(k => {
+    const b = document.createElement('button');
+    b.textContent = k;
+    b.className = 'alt';
+    b.onclick = () => showTab(k);
+    nav.append(b);
+  });
+  showTab(Object.keys(TABS[u.role])[0]);
+}
+$('#out').onclick = () => {
+  me = null;
+  $('#app').hidden = true;
+  $('#bar').hidden = true;
+  $('#auth').hidden = false;
+  renderAuth();
+};
+renderAuth();
+</script>
+</body>
+</html>
