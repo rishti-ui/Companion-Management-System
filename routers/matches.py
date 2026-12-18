@@ -83,11 +83,11 @@ def send_request(data: MatchRequest):
     conn = get_connection()
     cur = conn.cursor()
     try:
-        # both users must be verified
+        
         require_verified(cur, data.requester_id)
         require_verified(cur, data.receiver_id)
 
-        # both users must have chosen this activity
+        
         for uid in (data.requester_id, data.receiver_id):
             cur.execute(
                 "select 1 from user_activity where user_id = %s and activity_id = %s",
@@ -96,7 +96,7 @@ def send_request(data: MatchRequest):
             if cur.fetchone() is None:
                 raise HTTPException(400, f"User {uid} did not choose this activity")
 
-        # both users must be free at the proposed date and time
+        
         for uid in (data.requester_id, data.receiver_id):
             cur.execute(
                 """select 1 from availability
@@ -107,7 +107,7 @@ def send_request(data: MatchRequest):
             if cur.fetchone() is None:
                 raise HTTPException(400, f"User {uid} is not free at that date and time")
 
-        # no duplicate open request for the same pair, activity and date
+        
         cur.execute(
             """select 1 from matches
                where requester_id = %s and receiver_id = %s
@@ -137,7 +137,7 @@ def send_request(data: MatchRequest):
     return {"message": "Match request sent", "match_id": match_id, "status": "pending"}
 
 
-# ---------- 3. list my matches ----------
+
 @router.get("/user/{user_id}")
 def my_matches(user_id: int):
     conn = get_connection()
@@ -173,7 +173,7 @@ def respond(match_id: int, data: RespondData):
     cur = conn.cursor()
     try:
         require_verified(cur, data.user_id)
-        # only the receiver can respond, and only to a pending request
+        
         cur.execute(
             """update matches set status = %s
                where match_id = %s and receiver_id = %s and status = 'pending'
